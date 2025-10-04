@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { FaEye, FaEyeSlash, FaEnvelope, FaLock, FaUser, FaUserTag } from 'react-icons/fa';
+import { useAuth } from '../context/AuthContext';
 
 const Signup = () => {
   const [formData, setFormData] = useState({
@@ -45,6 +46,8 @@ const Signup = () => {
     return true;
   };
 
+  const { register } = useAuth();
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     
@@ -54,32 +57,17 @@ const Signup = () => {
     setError('');
 
     try {
-      // TODO: Replace with actual API call
-      const response = await fetch('/api/v1/auth/register', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          username: formData.username,
-          email: formData.email,
-          password: formData.password,
-          role: formData.role
-        }),
+      await register({
+        username: formData.username,
+        email: formData.email,
+        password: formData.password,
+        role: formData.role
       });
-
-      const data = await response.json();
-
-      if (data.success) {
-        setSuccess('Account created successfully! You can now sign in.');
-        setTimeout(() => {
-          navigate('/login');
-        }, 2000);
-      } else {
-        setError(data.message || 'Registration failed');
-      }
+      
+      // Redirect to dashboard after successful registration
+      navigate('/dashboard');
     } catch (err) {
-      setError('Network error. Please try again.');
+      setError(err.message || 'Registration failed. Please try again.');
       console.error('Signup error:', err);
     } finally {
       setIsLoading(false);

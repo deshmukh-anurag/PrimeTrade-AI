@@ -1,4 +1,6 @@
 import { createContext, useContext, useState, useEffect } from 'react';
+import authService from '../services/authService.js';
+import { toast } from 'react-toastify';
 
 const AuthContext = createContext();
 
@@ -15,42 +17,156 @@ export const AuthProvider = ({ children }) => {
   const [token, setToken] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Initialize auth state from localStorage on mount
+  // Initialize auth state and verify token on mount
   useEffect(() => {
-    const storedToken = localStorage.getItem('token');
-    const storedUser = localStorage.getItem('user');
-
-    if (storedToken && storedUser) {
+    const initializeAuth = async () => {
       try {
-        setToken(storedToken);
-        setUser(JSON.parse(storedUser));
+        const storedToken = localStorage.getItem('token');
+        const storedUser = localStorage.getItem('user');
+
+        if (storedToken && storedUser) {
+          try {
+            const parsedUser = JSON.parse(storedUser);
+            setToken(storedToken);
+            setUser(parsedUser);
+
+            // Verify token by fetching current user
+            try {
+              const response = await authService.getCurrentUser();
+              if (response.success && response.user) {
+                setUser(response.user);
+              }
+            } catch (error) {
+              // Token might be invalid, clear auth data
+              console.warn('Token verification failed:', error);
+              authService.clearAuth();
+              setUser(null);
+              setToken(null);
+            }
+          } catch (error) {
+            console.error('Error parsing stored user data:', error);
+            // Clear invalid data
+            authService.clearAuth();
+          }
+        }
       } catch (error) {
-        console.error('Error parsing stored user data:', error);
-        // Clear invalid data
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
+        console.error('Error initializing auth:', error);
+      } finally {
+        setLoading(false);
       }
-    }
-    setLoading(false);
+    };
+
+    initializeAuth();
   }, []);
 
-  const login = (userData, userToken) => {
-    setUser(userData);
-    setToken(userToken);
-    localStorage.setItem('token', userToken);
-    localStorage.setItem('user', JSON.stringify(userData));
+  const login = async (credentials) => {
+    try {
+      setLoading(true);
+      const response = await authService.login(credentials);
+      
+      if (response.success && response.user && response.token) {
+        setUser(response.user);
+        setToken(response.token);
+        toast.success(`Welcome back, ${response.user.username}!`);
+        return response;
+      } else {
+        throw new Error('Invalid login response');
+      }
+    } catch (error) {
+      // Error is handled by the API interceptor
+      throw error;
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const logout = () => {
-    setUser(null);
-    setToken(null);
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
+  const register = async (userData) => {
+    try {
+      setLoading(true);
+      const response = await authService.register(userData);
+      
+      if (response.success && response.user && response.token) {
+        setUser(response.user);
+        setToken(response.token);
+        toast.success(`Account created successfully! Welcome, ${response.user.username}!`);
+        return response;
+      } else {
+        throw new Error('Invalid registration response');
+      }
+    } catch (error) {
+      // Error is handled by the API interceptor
+      throw error;
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const updateUser = (updatedUserData) => {
-    setUser(updatedUserData);
-    localStorage.setItem('user', JSON.stringify(updatedUserData));
+  const logout = async () => {
+    try {
+      setLoading(true);
+      await authService.logout();
+      setUser(null);
+      setToken(null);
+      toast.success('Logged out successfully');
+    } catch (error) {
+      console.error('Logout error:', error);
+      // Even if server logout fails, clear local state
+      setUser(null);
+      setToken(null);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const updateProfile = async (profileData) => {
+    try {
+      const response = await authService.updateProfile(profileData);
+      
+      if (response.success && response.user) {
+        setUser(response.user);
+        toast.success('Profile updated successfully');
+        return response;
+      } else {
+        throw new Error('Invalid profile update response');
+      }
+    } catch (error) {
+      // Error is handled by the API interceptor
+      throw error;
+    }
+  };
+
+  const changePassword = async (passwordData) => {
+    try {
+      const response = await authService.changePassword(passwordData);
+      
+      if (response.success) {
+        toast.success('Password changed successfully');
+        return response;
+      } else {
+        throw new Error('Invalid password change response');
+      }
+    } catch (error) {
+      // Error is handled by the API interceptor
+      throw error;
+    }
+  };
+
+  const refreshUser = async () => {
+    try {
+      const response = await authService.getCurrentUser();
+      
+      if (response.success && response.user) {
+        setUser(response.user);
+        return response.user;
+      }
+    } catch (error) {
+      console.error('Error refreshing user:', error);
+      // If refresh fails, might need to re-authenticate
+      if (error.status === 401) {
+        await logout();
+      }
+      throw error;
+    }
   };
 
   const isAuthenticated = () => {
@@ -61,15 +177,28 @@ export const AuthProvider = ({ children }) => {
     return user?.role === 'admin';
   };
 
+  const hasRole = (role) => {
+    return user?.role === role;
+  };
+
+  const isActive = () => {
+    return user?.isActive === true;
+  };
+
   const value = {
     user,
     token,
     loading,
     login,
+    register,
     logout,
-    updateUser,
+    updateProfile,
+    changePassword,
+    refreshUser,
     isAuthenticated,
-    isAdmin
+    isAdmin,
+    hasRole,
+    isActive
   };
 
   return (

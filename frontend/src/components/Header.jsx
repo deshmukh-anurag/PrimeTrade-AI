@@ -1,9 +1,9 @@
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
-import { FaUser, FaSignOutAlt } from 'react-icons/fa';
+import { FaUser, FaSignOutAlt, FaUserShield } from 'react-icons/fa';
 
 const Header = () => {
-  const { user, logout, isAuthenticated } = useAuth();
+  const { user, logout, isAuthenticated, isAdmin } = useAuth();
   const navigate = useNavigate();
 
   const handleLogout = () => {
@@ -84,6 +84,24 @@ const Header = () => {
                       Settings
                     </a>
                   </li>
+                  {isAdmin() && (
+                    <>
+                      <li><hr className="dropdown-divider" /></li>
+                      <li>
+                        <a 
+                          className="dropdown-item text-warning"
+                          href="/admin"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            navigate('/admin');
+                          }}
+                        >
+                          <FaUserShield className="me-2" />
+                          Admin Dashboard
+                        </a>
+                      </li>
+                    </>
+                  )}
                   <li><hr className="dropdown-divider" /></li>
                   <li>
                     <button 
